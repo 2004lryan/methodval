@@ -1,0 +1,50 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "methodval"
+dynamic = ["version"]
+description = "Analytical method validation statistics after ICH Q2(R2): linearity, detection and quantitation limits, accuracy, repeatability and intermediate precision, with HTML and Word reports."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+authors = [{ name = "Panlin Li" }]
+dependencies = [
+    "numpy>=1.23",
+    "scipy>=1.9",
+    "pandas>=1.5",
+    "matplotlib>=3.6",
+    "python-docx>=1.1",
+]
+keywords = ["analytical chemistry", "method validation", "ICH Q2(R2)", "linearity", "LOD", "LOQ", "precision", "accuracy", "ANOVA"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering",
+    "Topic :: Scientific/Engineering :: Chemistry",
+]
+
+[project.optional-dependencies]
+test = ["pytest", "statsmodels>=0.14"]
+
+[project.urls]
+Homepage = "https://github.com/2004lryan/methodval"
+Issues = "https://github.com/2004lryan/methodval/issues"
+
+[project.scripts]
+methodval = "methodval.cli:main"
+
+[tool.hatch.version]
+path = "src/methodval/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/methodval"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "tests"]
