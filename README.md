@@ -127,8 +127,8 @@ input.
 
 Section numbers refer to ICH Q2(R2), checked against the text of the adopted guideline. The
 guideline names what to report; several standard statistical tools used to report it (the
-lack-of-fit test, intervals for regression coefficients, ANOVA variance components) are not
-prescribed by it, and the reports label those rows "General statistics".
+lack-of-fit test, the t and chi-square interval methods, ANOVA variance components, the
+extrapolation of a signal-to-noise ratio) are not prescribed by it, and the reports label those rows "General statistics".
 
 | Quantity | Formula | Source |
 |---|---|---|
@@ -136,14 +136,16 @@ prescribed by it, and the reports label those rows "General statistics".
 | r, R^2 | R^2 = 1 - sum w e^2 / sum w (y - yw)^2, r = sign(b) sqrt(R^2) | 3.2.2.1 |
 | CIs of slope and intercept | b +/- t(1 - alpha/2, n - 2) SE(b) | general statistics |
 | Residual SD s(y/x) | sqrt(sum w e^2 / (n - 2)) | general statistics; sigma for 3.2.3.3 |
-| Lack-of-fit F | [SS_LOF / (k - 2)] / [SS_PE / (n - k)] | general statistics; the analysis of deviations from the line asked for in 3.2.2.1 |
+| Lack-of-fit F | [SS_LOF / (k - 2)] / [SS_PE / (n - k)] | general statistics; an analysis of the deviations from the line, which 3.2.2.1 describes as helpful for evaluating linearity |
 | Residual plot | e (or sqrt(w) e) against concentration | 3.2.2.1 (residuals plot) |
 | DL, QL (blank, calibration curve) | DL = 3.3 sigma / S, QL = 10 sigma / S; sigma = SD of blanks, residual SD, or SD of intercepts of independent lines | 3.2.3.3 |
-| DL, QL (signal-to-noise) | S/N 3:1 and 10:1; lowest tested level reaching each ratio, and c x 3 / (S/N), c x 10 / (S/N) | 3.2.3.2 |
-| Recovery, bias | R = 100 x measured / nominal; mean with t interval | 3.3.1.4 (mean percent recovery or difference from the true value, with a 100(1 - alpha)% confidence interval) |
+| DL, QL (signal-to-noise) | lowest tested level whose mean S/N reaches 3:1 (DL) or 10:1 (QL) | 3.2.3.2 |
+| DL, QL extrapolated from S/N (secondary) | c x 3 / (S/N), c x 10 / (S/N) at the level whose S/N is closest to the ratio | general statistics; supports 3.2.3.2 |
+| Recovery, bias | R = 100 x measured / nominal, mean per level and overall | 3.3.1.4 (mean percent recovery or difference from the true value) |
+| CIs of recovery and bias | t interval of the mean | 3.3.1.4 recommends a 100(1 - alpha)% confidence interval; the method is general statistics |
 | Repeatability s_r, RSD_r | SD of replicates, or sqrt(MS_within) | 3.3.2.1, 3.3.2.4 |
 | Intermediate precision s_IP, RSD_IP | sqrt(s_r^2 + between-group variance components) | 3.3.2.2, 3.3.2.4 |
-| CIs of s_r and s_IP | chi-square interval; Satterthwaite degrees of freedom for s_IP | 3.3.2.4 asks for an interval; the method is general statistics |
+| CIs of s_r and s_IP | chi-square interval; Satterthwaite degrees of freedom for s_IP | 3.3.2.4 recommends reporting an interval; the method is general statistics |
 | Range | lowest and highest level of each study, against the intended reportable range | 2.3, 3.2.1 |
 
 Conventions worth knowing:
@@ -180,9 +182,13 @@ chi-square intervals). Published reference values are used where they could be o
   freedom.
 - NIST Statistical Reference Datasets, ANOVA dataset *SiRstv*: certified sums of squares, mean
   squares, F and residual SD of a one-way design.
+- NIST/SEMATECH e-Handbook, section 3.2.3.3.1 (two-way nested example, operators within
+  machines): published nested ANOVA table (sums of squares, mean squares, F ratios). The
+  handbook gives no variance components; in this example the operator component is negative,
+  which exercises the truncation to zero.
 
-The detection-limit, recovery and nested variance-component tests use independent
-computation only.
+The detection-limit and recovery tests, and the nested variance components, Satterthwaite
+degrees of freedom and intervals, use independent computation only.
 
 ## Limitations
 

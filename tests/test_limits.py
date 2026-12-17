@@ -74,12 +74,23 @@ def test_signal_to_noise():
     res = limits.from_signal_to_noise(c, signal, noise)
     sn = signal / noise
     mean_sn = {0.01: sn[:2].mean(), 0.02: sn[2:4].mean(), 0.05: sn[4:].mean()}
-    # S/N closest to 3 (log scale) is the 0.01 level (2.75); closest to 10 is 0.05 (12.75)
-    assert res.dl == pytest.approx(0.01 * 3 / mean_sn[0.01])
-    assert res.ql == pytest.approx(0.05 * 10 / mean_sn[0.05])
+    # Primary: lowest tested level reaching the ratio (0.02 reaches 5.25; 0.05 reaches 12.75).
+    assert res.dl == 0.02
+    assert res.ql == 0.05
+    # Secondary: S/N closest to 3 (log scale) is the 0.01 level (2.75); closest to 10 is 0.05.
+    assert res.dl_extrapolated == pytest.approx(0.01 * 3 / mean_sn[0.01])
+    assert res.ql_extrapolated == pytest.approx(0.05 * 10 / mean_sn[0.05])
     assert "3.2.3.2" in res.source
-    assert "with mean S/N >= 3: 0.02" in res.note
-    assert "with mean S/N >= 10: 0.05" in res.note
+    rows = {q.name: q for q in res.quantities()}
+    assert rows["DL (signal-to-noise)"].source.startswith("ICH Q2(R2) 3.2.3.2")
+    assert rows["DL, extrapolated from S/N (secondary)"].source.startswith("General statistics")
+
+
+def test_signal_to_noise_ratio_not_reached():
+    res = limits.from_signal_to_noise([0.01, 0.02], [1.5, 4.0], [1.0, 1.0])
+    assert res.dl == 0.02 and np.isnan(res.ql)
+    ql_row = next(q for q in res.quantities() if q.name == "QL (signal-to-noise)")
+    assert ql_row.value is None and "No tested concentration reached S/N 10" in ql_row.note
 
 
 def test_errors():

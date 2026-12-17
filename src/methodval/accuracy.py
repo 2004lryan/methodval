@@ -46,7 +46,8 @@ class AccuracyResult:
                      "changes with level is hidden in the pooled mean."),
             Quantity(f"Mean recovery, {conf} confidence interval (%)",
                      f"{fmt(self.recovery_ci[0])} to {fmt(self.recovery_ci[1])}",
-                     "mean(R) +/- t(1 - alpha/2, n - 1) SD(R) / sqrt(n)", src,
+                     "mean(R) +/- t(1 - alpha/2, n - 1) SD(R) / sqrt(n)",
+                     clauses.stat("t interval for a mean", "3.3.1.4"),
                      "The observed interval should be compatible with the accuracy acceptance "
                      "criterion."),
             Quantity("SD of recovery (%)", self.sd_recovery, "sample SD of R_i", src),

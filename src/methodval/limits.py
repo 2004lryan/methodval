@@ -6,7 +6,8 @@ Approaches implemented:
 * calibration curve (3.2.3.3), sigma = residual standard deviation of the regression line
 * calibration curve (3.2.3.3), sigma = standard deviation of the y-intercepts of
   several independent regression lines
-* signal-to-noise (3.2.3.2): 3:1 for DL, at least 10:1 for QL
+* signal-to-noise (3.2.3.2): 3:1 for DL, at least 10:1 for QL, taken as the lowest
+  tested concentration reaching the ratio
 
 Visual evaluation (3.2.3.1) and direct validation of the QL by accuracy and
 precision (3.2.3.4) need no formula here. Whatever the approach, 3.2.3.5 asks
@@ -48,23 +49,47 @@ class DetectionLimits:
     sigma_description: str = ""
     note: str = ""
     table: pd.DataFrame | None = field(default=None, repr=False)
+    dl_extrapolated: float | None = None
+    ql_extrapolated: float | None = None
 
     def quantities(self) -> list[Quantity]:
-        rows = []
-        if self.sigma is not None:
-            rows.append(Quantity(f"sigma ({self.approach})", self.sigma, self.sigma_description,
-                                 self.source, f"n = {self.n}" if self.n else ""))
-            rows.append(Quantity(f"Slope S ({self.approach})", self.slope,
-                                 "slope of the calibration line", self.source))
-            dl_formula, ql_formula = "DL = 3.3 sigma / S", "QL = 10 sigma / S"
-        else:
-            dl_formula = "c x 3 / (S/N), from the level whose S/N is closest to 3"
-            ql_formula = "c x 10 / (S/N), from the level whose S/N is closest to 10"
-        rows.append(Quantity(f"DL ({self.approach})", self.dl, dl_formula, self.source,
-                             self.note))
-        rows.append(Quantity(f"QL ({self.approach})", self.ql, ql_formula, self.source,
-                             CONFIRM_NOTE))
-        return rows
+        if self.sigma is None:
+            return self._sn_quantities()
+        return [
+            Quantity(f"sigma ({self.approach})", self.sigma, self.sigma_description,
+                     self.source, f"n = {self.n}" if self.n else ""),
+            Quantity(f"Slope S ({self.approach})", self.slope,
+                     "slope of the calibration line", self.source),
+            Quantity(f"DL ({self.approach})", self.dl, "DL = 3.3 sigma / S", self.source,
+                     self.note),
+            Quantity(f"QL ({self.approach})", self.ql, "QL = 10 sigma / S", self.source,
+                     CONFIRM_NOTE),
+        ]
+
+    def _sn_quantities(self) -> list[Quantity]:
+        extra = clauses.stat("proportional extrapolation of the signal-to-noise ratio",
+                             "3.2.3.2")
+        assumption = ("Secondary estimate: assumes the signal is proportional to "
+                      "concentration and the noise is constant near the limit.")
+        return [
+            Quantity("DL (signal-to-noise)", _or_none(self.dl),
+                     "lowest tested concentration with mean S/N >= 3", self.source,
+                     "" if np.isfinite(self.dl) else "No tested concentration reached S/N 3."),
+            Quantity("QL (signal-to-noise)", _or_none(self.ql),
+                     "lowest tested concentration with mean S/N >= 10", self.source,
+                     ("" if np.isfinite(self.ql) else
+                      "No tested concentration reached S/N 10. ") + CONFIRM_NOTE),
+            Quantity("DL, extrapolated from S/N (secondary)", self.dl_extrapolated,
+                     "c x 3 / (S/N), at the level whose mean S/N is closest to 3", extra,
+                     assumption),
+            Quantity("QL, extrapolated from S/N (secondary)", self.ql_extrapolated,
+                     "c x 10 / (S/N), at the level whose mean S/N is closest to 10", extra,
+                     assumption),
+        ]
+
+
+def _or_none(v: float):
+    return v if np.isfinite(v) else None
 
 
 def _check_slope(slope: float) -> float:
@@ -101,7 +126,8 @@ def from_residual_sd(calibration: LinearityResult) -> DetectionLimits:
         source=clauses.q2("3.2.3.3") + ", Based on the Calibration Curve",
         sigma=sigma, slope=calibration.slope, n=calibration.n,
         sigma_description="s(y/x) = sqrt(sum e^2 / (n - 2))",
-        note="The guideline asks for a calibration curve with samples in the range of the DL and QL.",
+        note=("Per the guideline, the calibration curve should use samples containing the "
+              "analyte in the range of the DL and QL."),
     )
 
 
@@ -164,10 +190,11 @@ def from_signal_to_noise(concentration, signal, noise) -> DetectionLimits:
     apply your own noise convention (for example a pharmacopoeial definition)
     before passing the values in.
 
-    The DL and QL are reported two ways: the lowest tested concentration whose
-    mean S/N reaches 3 (or 10), and an estimate c x 3 / (S/N) (or c x 10 / (S/N))
-    from the level whose mean S/N is closest to the target ratio, which assumes
-    the signal is proportional to concentration and the noise is constant.
+    The DL (QL) is the lowest tested concentration whose mean S/N reaches 3 (10);
+    it is NaN when no tested concentration reaches the ratio. As a secondary
+    estimate, c x 3 / (S/N) (c x 10 / (S/N)) is computed at the level whose mean S/N
+    is closest to the target ratio; that extrapolation is not part of the guideline
+    and assumes the signal is proportional to concentration and the noise is constant.
     """
     c = as_float_array(concentration, "concentration")
     sig = as_float_array(signal, "signal")
@@ -193,17 +220,11 @@ def from_signal_to_noise(concentration, signal, noise) -> DetectionLimits:
     dl_row, ql_row = nearest(SN_DL), nearest(SN_QL)
     reached_dl = table.loc[table["mean_sn"] >= SN_DL, "concentration"]
     reached_ql = table.loc[table["mean_sn"] >= SN_QL, "concentration"]
-    note = (
-        f"Lowest tested concentration with mean S/N >= 3: "
-        f"{reached_dl.min():g}" if len(reached_dl) else "No tested concentration reached S/N 3"
-    )
-    note += "; " + (
-        f"with mean S/N >= 10: {reached_ql.min():g}." if len(reached_ql)
-        else "no tested concentration reached S/N 10."
-    )
     return DetectionLimits(
         approach="signal-to-noise",
-        dl=float(dl_row["dl_estimate"]), ql=float(ql_row["ql_estimate"]),
-        source=clauses.q2("3.2.3.2"),
-        n=int(c.size), note=note, table=table,
+        dl=float(reached_dl.min()) if len(reached_dl) else float("nan"),
+        ql=float(reached_ql.min()) if len(reached_ql) else float("nan"),
+        source=clauses.q2("3.2.3.2"), n=int(c.size), table=table,
+        dl_extrapolated=float(dl_row["dl_estimate"]),
+        ql_extrapolated=float(ql_row["ql_estimate"]),
     )

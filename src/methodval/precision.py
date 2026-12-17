@@ -36,6 +36,9 @@ from . import clauses
 from ._common import Quantity, as_float_array, sd
 
 
+CHI2_SRC = clauses.stat("chi-square interval for a standard deviation", "3.3.2.4")
+
+
 def sd_interval(s: float, dof: float, alpha: float) -> tuple[float, float]:
     """Chi-square 100(1 - alpha)% confidence interval for a standard deviation."""
     if not np.isfinite(dof) or dof <= 0 or not np.isfinite(s):
@@ -69,9 +72,9 @@ class RepeatabilityResult:
             Quantity(f"Repeatability RSD_r (%){tag}", self.rsd, "100 x s_r / mean", rec),
             Quantity(f"s_r, {conf} confidence interval{tag}", _pair(self.sd_ci),
                      "s sqrt(nu / chi2(1 - alpha/2, nu)) to s sqrt(nu / chi2(alpha/2, nu))",
-                     rec),
+                     CHI2_SRC),
             Quantity(f"RSD_r, {conf} confidence interval (%){tag}", _pair(self.rsd_ci),
-                     "100 x SD interval / mean", rec),
+                     "100 x SD interval / mean", CHI2_SRC),
         ]
 
 
@@ -152,14 +155,15 @@ class IntermediatePrecisionResult:
                      "s_r = sqrt(MS_within)", rec),
             Quantity(f"Repeatability RSD_r (%){tag}", self.rsd_r, "100 x s_r / mean", rec),
             Quantity(f"s_r, {conf} confidence interval{tag}", _pair(self.repeatability_ci),
-                     f"chi-square interval, nu = {self.repeatability_df}", rec),
+                     f"chi-square interval, nu = {self.repeatability_df}", CHI2_SRC),
             Quantity(f"Intermediate precision SD s_IP{tag}", self.ip_sd,
                      "s_IP = sqrt(s_r^2 + sum of between-group components)", ip),
             Quantity(f"Intermediate precision RSD_IP (%){tag}", self.rsd_ip,
                      "100 x s_IP / mean", rec),
             Quantity(f"s_IP, {conf} confidence interval{tag}", _pair(self.ip_ci),
                      f"chi-square interval, Satterthwaite nu = {self.ip_df:.3g}",
-                     clauses.stat("Satterthwaite approximation", "3.3.2.4")),
+                     clauses.stat("chi-square interval with Satterthwaite degrees of "
+                                  "freedom", "3.3.2.4")),
         ]
         return rows
 
