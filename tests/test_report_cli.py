@@ -47,11 +47,18 @@ def test_cli_full_report(tmp_path, capsys):
     assert not any(ch in page for ch in FORBIDDEN_SPACES)
 
     d = docx.Document(str(tmp_path / "r.docx"))
-    assert d.core_properties.author == ""
+    props = d.core_properties
+    assert props.author == "" and props.last_modified_by == ""
+    assert props.created.date().isoformat() == "2026-01-01"
+    assert props.modified.date().isoformat() == "2026-01-01"
     assert len(d.tables) >= 6
     assert len(d.inline_shapes) == 1
     text = "\n".join(p.text for p in d.paragraphs)
     assert "not a validated or GxP-qualified" in text
+    assert "asks for" not in page
+    general = [line for line in page.split("<tr>") if "General statistics" in line]
+    assert any("confidence interval" in line and "3.3.2.4" in line for line in general)
+    assert any("extrapolated from S/N" in line for line in general)
 
     svg = (tmp_path / "residuals.svg").read_text(encoding="utf-8")
     assert svg.lstrip().startswith("<?xml") and "<svg" in svg

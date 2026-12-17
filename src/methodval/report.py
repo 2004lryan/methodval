@@ -60,8 +60,8 @@ class Report:
             "Response (linearity)",
             "Least-squares calibration line of response on concentration. The residual plot "
             "and the lack-of-fit test are the analysis of the deviation of the data points "
-            "from the regression line that ICH Q2(R2) 3.2.2.1 asks for; r and R^2 alone do "
-            "not show linearity.",
+            "from the regression line, which ICH Q2(R2) 3.2.2.1 describes as helpful for "
+            "evaluating linearity; r and R^2 alone do not show linearity.",
             result.quantities(),
             [("Back-calculated concentration by level (general practice, not prescribed by "
               "ICH Q2(R2))", bc)],
@@ -80,8 +80,8 @@ class Report:
                 t = r.table.copy()
                 if r.approach == "signal-to-noise":
                     t = t.rename(columns={"concentration": "Concentration", "mean_sn": "Mean S/N",
-                                          "dl_estimate": "c x 3 / (S/N)",
-                                          "ql_estimate": "c x 10 / (S/N)"})
+                                          "dl_estimate": "c x 3 / (S/N) (secondary)",
+                                          "ql_estimate": "c x 10 / (S/N) (secondary)"})
                     tables.append(("Signal-to-noise by concentration", t))
                 else:
                     tables.append(("Independent calibration lines", t.rename(columns={
@@ -104,8 +104,10 @@ class Report:
         self.sections.append(Section(
             "Accuracy",
             "Recovery R = 100 x measured / nominal for each determination; bias = measured - "
-            "nominal. Intervals are t intervals of the mean, mean +/- t(1 - alpha/2, n - 1) "
-            "SD / sqrt(n), per ICH Q2(R2) 3.3.1.4.",
+            "nominal. ICH Q2(R2) 3.3.1.4 recommends reporting the mean recovery or the "
+            "difference from the true value with a 100(1 - alpha)% confidence interval; the "
+            "interval used here is the t interval of the mean, mean +/- t(1 - alpha/2, n - 1) "
+            "SD / sqrt(n).",
             result.quantities(), [("Recovery and bias by level", t)]))
         nom = result.table["mean_nominal"]
         self._ranges.append(("Accuracy (nominal levels)", float(nom.min()), float(nom.max())))
@@ -316,6 +318,15 @@ def _docx(rep: Report, path: Path) -> None:
     props.last_modified_by = ""
     props.comments = ""
     props.title = rep.title
+    try:
+        day = _dt.date.fromisoformat(rep._date())
+    except ValueError:  # a free-text date on the report; stamp the file with today
+        day = _dt.date.today()
+    stamp = _dt.datetime.combine(day, _dt.time(0, 0))
+    props.created = stamp
+    props.modified = stamp
+    props.last_printed = stamp
+    props.revision = 1
     sec = doc.sections[0]
     sec.orientation = WD_ORIENT.LANDSCAPE
     sec.page_width, sec.page_height = sec.page_height, sec.page_width
