@@ -91,7 +91,9 @@ def test_oneway_against_closed_form_and_statsmodels(sizes):
     c_b, c_w = 1 / n0, 1 - 1 / n0
     nu = (c_b * ms_b + c_w * ms_w) ** 2 / ((c_b * ms_b) ** 2 / df_b + (c_w * ms_w) ** 2 / df_w)
     assert res.ip_df == pytest.approx(nu)
-    assert res.ip_ci == pytest.approx(sd_interval(res.ip_sd, nu, 0.05))
+    s_ip = np.sqrt(s2_b + ms_w)
+    assert res.ip_ci == pytest.approx((s_ip * np.sqrt(nu / stats.chi2.ppf(0.975, nu)),
+                                       s_ip * np.sqrt(nu / stats.chi2.ppf(0.025, nu))))
 
     table = anova_lm(ols("y ~ C(g)", pd.DataFrame({"y": y, "g": g})).fit())
     assert res.anova.loc[0, "SS"] == pytest.approx(table["sum_sq"].iloc[0])
@@ -193,3 +195,81 @@ def test_errors():
         intermediate_precision([1.0, 2.0], [])
     with pytest.raises(ValueError):
         repeatability([1.0])
+
+
+def _two_stage_reference(d, alpha=0.05):
+    """Two-stage nested estimates written out directly (analyst > day > replicate).
+
+    Sums of squares from group means; expected-mean-square coefficients c1, c2, c3;
+    a negative day component is set to 0 before the analyst component is solved;
+    s_IP^2 as a linear combination of mean squares, Satterthwaite df, chi-square CI.
+    """
+    y = d["y"].to_numpy()
+    grand = y.mean()
+    mi = d.groupby("analyst")["y"].transform("mean").to_numpy()
+    mij = d.groupby(["analyst", "day"])["y"].transform("mean").to_numpy()
+    n_ij = d.groupby(["analyst", "day"]).size()
+    n_i = d.groupby("analyst").size()
+    N, a, B = len(d), n_i.size, n_ij.size
+    df_a, df_b, df_e = a - 1, B - a, N - B
+    ms = np.array([np.sum((mi - grand) ** 2) / df_a, np.sum((mij - mi) ** 2) / df_b,
+                   np.sum((y - mij) ** 2) / df_e])
+    sum_ij2_over_ni = sum((n_ij[i] ** 2).sum() / n_i[i] for i in n_i.index)
+    c1 = (N - sum_ij2_over_ni) / (B - a)
+    c2 = (sum_ij2_over_ni - (n_ij**2).sum() / N) / (a - 1)
+    c3 = (N - (n_i**2).sum() / N) / (a - 1)
+    # coefficients of (MS_A, MS_B, MS_E)
+    v_b = np.array([0.0, 1 / c1, -1 / c1])
+    if v_b @ ms < 0:
+        v_b = np.zeros(3)
+    v_a = (np.array([1.0, 0.0, -1.0]) - c2 * v_b) / c3
+    if v_a @ ms < 0:
+        v_a = np.zeros(3)
+    total = np.array([0.0, 0.0, 1.0]) + v_a + v_b
+    var_ip = total @ ms
+    nu = var_ip**2 / np.sum((total * ms) ** 2 / np.array([df_a, df_b, df_e]))
+    s_ip = np.sqrt(var_ip)
+    ci = (s_ip * np.sqrt(nu / stats.chi2.ppf(1 - alpha / 2, nu)),
+          s_ip * np.sqrt(nu / stats.chi2.ppf(alpha / 2, nu)))
+    return s_ip, nu, ci
+
+
+@pytest.mark.parametrize("drop", [[], [0, 1, 5, 13, 14, 15, 16, 17, 25], [2, 7, 8, 20, 21]])
+@pytest.mark.parametrize("seed", [3, 11, 19])
+def test_nested_satterthwaite_and_ip_interval(drop, seed):
+    d = _nested_data(3, 3, 3, seed=seed).drop(index=drop).reset_index(drop=True)
+    res = intermediate_precision(d["y"], d[["analyst", "day"]])
+    s_ip, nu, ci = _two_stage_reference(d)
+    assert res.ip_sd == pytest.approx(s_ip, rel=1e-10)
+    assert res.ip_df == pytest.approx(nu, rel=1e-10)
+    assert res.ip_ci == pytest.approx(ci, rel=1e-10)
+
+
+def test_nist_lathe_nested_anova():
+    """NIST/SEMATECH e-Handbook of Statistical Methods, section 3.2.3.3.1
+    (two-way nested value-splitting example): 5 machines, 2 operators nested in each
+    machine, 5 pins each. Data and published ANOVA table from
+    https://www.itl.nist.gov/div898/handbook/ppc/section2/ppc2331.htm, with the F ratios
+    of section 3.2.3.3 (https://www.itl.nist.gov/div898/handbook/ppc/section2/ppc233.htm):
+    Machine SS .000303 (4 df, MS .0000758), Operator(Machine) SS .0000186 (5 df,
+    MS .00000372), Residual SS .000346 (40 df, MS .0000087), total SS .000668 (49 df);
+    F(Machine / Operator(Machine)) = 20.38, F(Operator(Machine) / Residual) = 0.428.
+    The handbook prints three significant digits and does not give variance
+    components; here MS_operator < MS_residual, so the operator component is negative
+    and must be truncated to zero.
+    """
+    d = pd.read_csv(DATA / "nist_lathe_nested.csv")
+    res = intermediate_precision(d["diameter"], d[["machine", "operator"]])
+    a = res.anova
+    np.testing.assert_array_equal(a["df"], [4, 5, 40])
+    np.testing.assert_allclose(a["SS"], [0.000303, 0.0000186, 0.000346], rtol=5e-3)
+    np.testing.assert_allclose(a["MS"], [0.0000758, 0.00000372, 0.0000087], rtol=6e-3)
+    assert a["SS"].sum() == pytest.approx(0.000668, rel=5e-3)
+    assert a.loc[0, "MS"] / a.loc[1, "MS"] == pytest.approx(20.38, abs=0.005)
+    # 0.428 in the handbook is the ratio of the rounded mean squares (3.72 / 8.70)
+    assert a.loc[1, "MS"] / a.loc[2, "MS"] == pytest.approx(0.428, abs=0.003)
+    operator = res.components[1]
+    assert operator.truncated and operator.variance == 0.0
+    machine = res.components[0]
+    # with the operator component at 0: (MS_machine - MS_residual) / 10
+    assert machine.variance == pytest.approx((a.loc[0, "MS"] - a.loc[2, "MS"]) / 10)
